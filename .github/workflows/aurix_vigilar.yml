@@ -1,12 +1,19 @@
 # Cada lunes compara las versiones de los paquetes de Aurix con termux-play-store (la base) y termux (que va por
-# delante) y deja el resultado en un único issue «Paquetes por actualizar». No compila, no publica y no cambia código:
-# actualizar sigue siendo decisión de una persona (ver scripts/aurix-repo/vigilar.py y docs de aurix-code: PAQUETES.md).
+# delante) y deja el resultado en un único issue «Paquetes por actualizar».
+# Los paquetes en los que solo cambia la versión (versión, revisión, hash y URL) se actualizan solos en la rama
+# aurix/actualizacion-automatica, con un PR, y se compilan con «Aurix paquetes». NUNCA publica: revisar el PR,
+# fusionarlo y lanzar «Aurix publicar» sigue siendo decisión de una persona (ver scripts/aurix-repo/vigilar.py).
 name: Aurix vigilar
 
 on:
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:
+    inputs:
+      actualizar:
+        description: "Actualizar y compilar los paquetes en los que solo cambia la versión"
+        type: boolean
+        default: true
 
 permissions: {}
 
@@ -20,13 +27,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      contents: read
+      contents: write        # empujar la rama aurix/actualizacion-automatica (nunca main)
       issues: write
+      pull-requests: write
+      actions: write         # lanzar «Aurix paquetes» sobre esa rama
     steps:
       - name: Clonar
         uses: actions/checkout@v7
         with:
-          persist-credentials: false
+          persist-credentials: true
       - name: Pruebas del vigilante
         run: python3 -m unittest discover -s scripts/aurix-repo -p "test_vigilar.py"
       - name: Traer solo las carpetas vigiladas de los dos orígenes
@@ -44,6 +53,40 @@ jobs:
             --base "$RUNNER_TEMP/termux-play-store" --upstream "$RUNNER_TEMP/termux" \
             --markdown "$RUNNER_TEMP/informe.md" --json "$RUNNER_TEMP/informe.json"
           cat "$RUNNER_TEMP/informe.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Actualizar solos los que solo cambian de versión
+        if: github.event_name == 'schedule' || inputs.actualizar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          branch=aurix/actualizacion-automatica
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          python3 scripts/aurix-repo/vigilar.py --base "$RUNNER_TEMP/termux-play-store" --upstream "$RUNNER_TEMP/termux" --apply "$RUNNER_TEMP/auto.txt"
+          if [ ! -s "$RUNNER_TEMP/auto.txt" ]; then echo "Nada automático esta semana."; exit 0; fi
+          list=$(paste -sd ' ' "$RUNNER_TEMP/auto.txt")
+          git add -A packages
+          git commit -q -m "Actualización automática: $list" -m "Solo cambian versión, revisión, hash o URL respecto al origen (vigilar.py)."
+          # La rama se rehace cada semana desde main: lo que no se fusionó se vuelve a proponer con lo más nuevo.
+          git push --force origin "$branch"
+          body="Paquetes en los que respecto al origen solo cambia la versión (versión, revisión, hash y URL): **$list**.
+
+          Se están compilando en las 3 arquitecturas con «Aurix paquetes» sobre esta rama. Si la compilación sale bien:
+          fusionar este PR y publicar con «Aurix publicar» usando el número de esa ejecución. **Nada se publica solo.**"
+          pr=$(gh pr list --head "$branch" --state open --json number --jq '.[0].number')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "Actualización automática: $list" --body "$body"
+          elif ! gh pr create --base main --head "$branch" --title "Actualización automática: $list" --body "$body"; then
+            # Requiere «Allow GitHub Actions to create and approve pull requests» en Settings → Actions → General.
+            echo "::warning::No se pudo abrir el PR (permiso de Actions desactivado). La rama $branch está subida."
+          fi
+          gh workflow run aurix_packages.yml --ref "$branch" -f packages="$list" -f groups=base -f architectures="aarch64 arm x86_64" -f use_repo_deps=true
+          {
+            echo "## Actualización automática"
+            echo
+            echo "En la rama \`$branch\` y compilándose: **$list**. Falta revisar, fusionar y publicar."
+          } > "$RUNNER_TEMP/auto.md"
       - name: Actualizar el issue
         env:
           GH_TOKEN: ${{ github.token }}
@@ -53,7 +96,7 @@ jobs:
           late=$(jq '[.[] | select(.status == "atrasado")] | length' "$RUNNER_TEMP/informe.json")
           number=$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
             --jq ".[] | select(.title == \"$title\") | .number" | head -n 1)
-          { cat "$RUNNER_TEMP/informe.md"; echo; echo "_Ejecución: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}_"; } > "$RUNNER_TEMP/cuerpo.md"
+          { cat "$RUNNER_TEMP/informe.md"; echo; cat "$RUNNER_TEMP/auto.md" 2>/dev/null; echo; echo "_Ejecución: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}_"; } > "$RUNNER_TEMP/cuerpo.md"
           if [ "$late" = 0 ]; then
             # Todo al día: se cierra el issue si lo había.
             if [ -n "$number" ]; then gh issue close "$number" --comment "Todo al día."; fi
