@@ -13,9 +13,11 @@ Uso:
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import os
 import re
+import shutil
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -150,6 +152,30 @@ def folder_fingerprint(d: Path) -> dict[str, bytes]:
     return out
 
 
+# Líneas que una subida de versión normal cambia. Si un paquete solo difiere del origen en estas, se actualiza solo.
+_BUMP_LINE = re.compile(r"^TERMUX_PKG_(VERSION|REVISION|SHA256|SRCURL)=")
+
+
+def bump_only(mine: Path, source: Path) -> bool:
+    """True si [mine] y [source] solo se diferencian en versión, revisión, hash o URL de descarga (mismos archivos)."""
+    a, b = folder_fingerprint(mine), folder_fingerprint(source)
+    if a.keys() != b.keys():
+        return False
+    for name in a:
+        if a[name] == b[name]:
+            continue
+        if name != "build.sh":
+            return False
+        old = a[name].decode("utf-8", "replace").splitlines()
+        new = b[name].decode("utf-8", "replace").splitlines()
+        for line in difflib.unified_diff(old, new, lineterm="", n=0):
+            if line.startswith(("---", "+++", "@@")):
+                continue
+            if not _BUMP_LINE.match(line[1:]):
+                return False
+    return True
+
+
 # ---- Qué paquetes ----
 
 def watched_packages(root: Path = ROOT) -> list[str]:
@@ -178,6 +204,7 @@ class Row:
     own_changes: bool = False   # la carpeta no es igual que en la base de Play: la tocó Aurix
     status: str = ""            # al-dia · atrasado · revisar · falta
     source: str = ""            # de dónde conviene traer la versión nueva
+    auto: bool = False          # solo cambia la versión: se puede actualizar sin revisión
     notes: list[str] = field(default_factory=list)
 
 
@@ -215,7 +242,27 @@ def check(name: str, aurix_root: Path, base_root: Path, upstream_root: Path) -> 
         row.notes.append("tiene cambios propios de Aurix")
     if up is None and base is not None:
         row.notes.append("ya no está en Termux")
+    origin = base if row.source == "termux-play-store" else up
+    row.auto = origin is not None and bump_only(mine, origin)
+    if row.auto:
+        row.notes.insert(0, "solo versión: automático")
     return row
+
+
+def apply(rows: list[Row], aurix_root: Path, base_root: Path, upstream_root: Path) -> list[str]:
+    """Copia la carpeta del origen sobre la de Aurix en los paquetes automáticos. Devuelve sus nombres."""
+    done = []
+    for r in rows:
+        if r.status != "atrasado" or not r.auto:
+            continue
+        mine = package_dir(aurix_root, r.name)
+        origin = package_dir(base_root if r.source == "termux-play-store" else upstream_root, r.name)
+        if mine is None or origin is None:
+            continue
+        shutil.rmtree(mine)
+        shutil.copytree(origin, mine)
+        done.append(r.name)
+    return done
 
 
 def sort_key(r: Row):
@@ -233,8 +280,9 @@ def markdown(rows: list[Row]) -> str:
         + (f", **{len(sec)} de seguridad** ({', '.join(r.name for r in sec)})" if sec else "")
         + ". Generado por «Aurix vigilar»; no cambia nada por sí solo.",
         "",
-        "Para actualizar uno: copiar su carpeta del origen indicado, compilarlo con «Aurix paquetes» (campo *packages*) y,"
-        " si va bien, publicarlo con «Aurix publicar». Los marcados con cambios propios se revisan a mano.",
+        "Los marcados «solo versión: automático» los actualiza el propio flujo en la rama `aurix/actualizacion-automatica`"
+        " y los compila; falta revisar y publicar. Los demás: copiar su carpeta del origen indicado, revisar el cambio,"
+        " compilarlo con «Aurix paquetes» (campo *packages*) y publicarlo con «Aurix publicar».",
         "",
         "| Paquete | Aurix | Play | Termux | Estado | Notas |",
         "|---|---|---|---|---|---|",
@@ -259,6 +307,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--upstream", type=Path, help="copia de termux/termux-packages")
     ap.add_argument("--markdown", type=Path)
     ap.add_argument("--json", type=Path)
+    ap.add_argument("--apply", type=Path, metavar="LISTA",
+                    help="actualiza los paquetes automáticos y escribe sus nombres en LISTA (uno por línea)")
     args = ap.parse_args(argv)
 
     names = watched_packages(args.aurix)
@@ -275,6 +325,9 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(md)
     if args.json:
         args.json.write_text(json.dumps([asdict(r) for r in sorted(rows, key=sort_key)], indent=2, ensure_ascii=False), encoding="utf-8")
+    if args.apply:
+        done = apply(rows, args.aurix, args.base, args.upstream)
+        args.apply.write_text("".join(n + "\n" for n in done), encoding="utf-8")
     return 0
 
 
