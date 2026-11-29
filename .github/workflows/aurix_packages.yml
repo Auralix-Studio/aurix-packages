@@ -7,9 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       groups:
-        description: "Grupos a compilar, separados por espacios (ndk base editor fastfetch dev llvm rust lenguajes jdk extras)"
+        description: "Grupos a compilar, separados por espacios (ndk base editor fastfetch dev llvm rust lenguajes jdk extras lsp)"
         required: true
-        default: "ndk base editor fastfetch dev llvm rust lenguajes jdk extras"
+        default: "ndk base editor fastfetch dev llvm rust lenguajes jdk extras lsp"
+      packages:
+        description: "Solo estos paquetes (separados por espacios), p. ej. los que señala «Aurix vigilar». Si se rellena, se ignoran los grupos"
+        required: false
+        default: ""
       architectures:
         description: "Arquitecturas separadas por espacios (aarch64 arm x86_64)"
         required: true
@@ -31,6 +35,7 @@ jobs:
         env:
           GROUPS_IN: ${{ github.event.inputs.groups }}
           ARCHS: ${{ github.event.inputs.architectures }}
+          ONLY: ${{ github.event.inputs.packages }}
         run: |
           # Cada grupo es un trabajo aparte: GitHub corta a las 6 horas y un fallo no arrastra a los demás.
           catalog='{
@@ -43,8 +48,14 @@ jobs:
             "rust": "rust",
             "lenguajes": "golang php ruby",
             "jdk": "openjdk-21",
-            "extras": "npm yarn pnpm python-pip composer lua54"
+            "extras": "npm yarn pnpm python-pip composer lua54",
+            "lsp": "rust-analyzer gopls lua-language-server"
           }'
+          # Una lista suelta de paquetes (p. ej. al actualizar unos pocos) va en un único grupo «manual».
+          if [ -n "$(echo "$ONLY" | tr -d ' ')" ]; then
+            catalog=$(jq -n -c --arg p "$ONLY" '{manual: ($p | split(" ") | map(select(length > 0)) | join(" "))}')
+            GROUPS_IN=manual
+          fi
           matrix=$(jq -n -c --argjson catalog "$catalog" --arg groups "$GROUPS_IN" --arg archs "$ARCHS" '
             { include: [ ($groups | split(" ") | map(select(length > 0)))[] as $g
                          | ($archs | split(" ") | map(select(length > 0)))[] as $a

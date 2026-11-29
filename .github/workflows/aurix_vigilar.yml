@@ -1,0 +1,64 @@
+# Cada lunes compara las versiones de los paquetes de Aurix con termux-play-store (la base) y termux (que va por
+# delante) y deja el resultado en un único issue «Paquetes por actualizar». No compila, no publica y no cambia código:
+# actualizar sigue siendo decisión de una persona (ver scripts/aurix-repo/vigilar.py y docs de aurix-code: PAQUETES.md).
+name: Aurix vigilar
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: aurix-vigilar
+  cancel-in-progress: true
+
+jobs:
+  vigilar:
+    if: github.repository == 'Auralix-Studio/aurix-packages'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Clonar
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Pruebas del vigilante
+        run: python3 -m unittest discover -s scripts/aurix-repo -p "test_vigilar.py"
+      - name: Traer solo las carpetas vigiladas de los dos orígenes
+        run: |
+          python3 scripts/aurix-repo/vigilar.py --list | sed 's|.*|/packages/&/|' > "$RUNNER_TEMP/patrones.txt"
+          for repo in termux-play-store/termux-packages termux/termux-packages; do
+            dir="$RUNNER_TEMP/${repo%%/*}"
+            git clone --quiet --depth 1 --filter=blob:none --sparse "https://github.com/$repo" "$dir"
+            git -C "$dir" sparse-checkout set --no-cone --stdin < "$RUNNER_TEMP/patrones.txt"
+            echo "$repo: $(git -C "$dir" log -1 --format='%h %cs')"
+          done
+      - name: Comparar
+        run: |
+          python3 scripts/aurix-repo/vigilar.py \
+            --base "$RUNNER_TEMP/termux-play-store" --upstream "$RUNNER_TEMP/termux" \
+            --markdown "$RUNNER_TEMP/informe.md" --json "$RUNNER_TEMP/informe.json"
+          cat "$RUNNER_TEMP/informe.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Actualizar el issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          title="Paquetes por actualizar"
+          late=$(jq '[.[] | select(.status == "atrasado")] | length' "$RUNNER_TEMP/informe.json")
+          number=$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
+            --jq ".[] | select(.title == \"$title\") | .number" | head -n 1)
+          { cat "$RUNNER_TEMP/informe.md"; echo; echo "_Ejecución: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}_"; } > "$RUNNER_TEMP/cuerpo.md"
+          if [ "$late" = 0 ]; then
+            # Todo al día: se cierra el issue si lo había.
+            if [ -n "$number" ]; then gh issue close "$number" --comment "Todo al día."; fi
+          elif [ -n "$number" ]; then
+            gh issue edit "$number" --body-file "$RUNNER_TEMP/cuerpo.md"
+          else
+            gh issue create --title "$title" --body-file "$RUNNER_TEMP/cuerpo.md"
+          fi
