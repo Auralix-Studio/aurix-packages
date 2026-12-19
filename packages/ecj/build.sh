@@ -6,7 +6,7 @@ TERMUX_PKG_MAINTAINER="@termux"
 _VERSION=4.12
 _DATE=201906051800
 TERMUX_PKG_VERSION=${_VERSION}
-TERMUX_PKG_REVISION=5
+TERMUX_PKG_REVISION=6
 TERMUX_PKG_SRCURL=https://archive.eclipse.org/eclipse/downloads/drops${_VERSION:0:1}/R-${_VERSION}-${_DATE}/ecj-${_VERSION}.jar
 TERMUX_PKG_SHA256=69dad18a1fcacd342a7d44c5abf74f50e7529975553a24c64bce0b29b86af497
 TERMUX_PKG_AUTO_UPDATE=false
@@ -31,8 +31,12 @@ termux_step_get_source() {
 
 termux_step_make() {
 	mkdir -p $TERMUX_PREFIX/share/{dex,java}
+	# Aurix compila con API 30, pero la imagen de compilación solo trae las plataformas 24, 28 y 35
+	# (scripts/setup-android-sdk.sh). d8 solo necesita una android.jar igual o más nueva que --min-api.
+	local _android_jar=$ANDROID_HOME/platforms/android-$TERMUX_PKG_API_LEVEL/android.jar
+	[ -f "$_android_jar" ] || _android_jar=$ANDROID_HOME/platforms/android-35/android.jar
 	$TERMUX_D8 \
-		--classpath $ANDROID_HOME/platforms/android-$TERMUX_PKG_API_LEVEL/android.jar \
+		--classpath "$_android_jar" \
 		--release \
 		--min-api $TERMUX_PKG_API_LEVEL \
 		--output $TERMUX_PKG_TMPDIR \
