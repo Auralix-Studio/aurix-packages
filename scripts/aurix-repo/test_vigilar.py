@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from vigilar import check, compare_versions, markdown, parse_version, watched_packages
+from vigilar import apply, check, compare_versions, markdown, parse_version, watched_packages
 
 
 def pkg(repo: Path, name: str, build_sh: str, extra: dict | None = None) -> None:
@@ -89,6 +89,30 @@ class CheckTests(unittest.TestCase):
         pkg(self.base, "termux-exec", "TERMUX_PKG_VERSION=1.10\n")  # si Play la sube, sí avisa
         r = check("termux-exec", self.aurix, self.base, self.up)
         self.assertEqual((r.status, r.source), ("atrasado", "termux-play-store"))
+
+    def test_version_only_change_is_automatic_and_applied(self):
+        old = 'TERMUX_PKG_VERSION="1.3.2"\nTERMUX_PKG_SHA256=aaa\nTERMUX_PKG_DEPENDS="libc"\n'
+        new = 'TERMUX_PKG_VERSION="1.4"\nTERMUX_PKG_REVISION=1\nTERMUX_PKG_SHA256=bbb\nTERMUX_PKG_DEPENDS="libc"\n'
+        pkg(self.aurix, "zlib", old)
+        pkg(self.base, "zlib", old)
+        pkg(self.up, "zlib", new)
+        r = check("zlib", self.aurix, self.base, self.up)
+        self.assertTrue(r.auto)
+        self.assertEqual(apply([r], self.aurix, self.base, self.up), ["zlib"])
+        self.assertEqual((self.aurix / "packages/zlib/build.sh").read_text(encoding="utf-8"), new)
+
+    def test_other_changes_need_a_person(self):
+        old = 'TERMUX_PKG_VERSION="1"\nTERMUX_PKG_DEPENDS="a"\n'
+        pkg(self.aurix, "x", old)
+        pkg(self.base, "x", old)
+        pkg(self.up, "x", 'TERMUX_PKG_VERSION="2"\nTERMUX_PKG_DEPENDS="a, b"\n')  # dependencia nueva
+        pkg(self.aurix, "y", old)
+        pkg(self.base, "y", old)
+        pkg(self.up, "y", 'TERMUX_PKG_VERSION="2"\nTERMUX_PKG_DEPENDS="a"\n', {"fix.patch": "x"})  # parche nuevo
+        rows = [check(n, self.aurix, self.base, self.up) for n in ("x", "y")]
+        self.assertEqual([r.auto for r in rows], [False, False])
+        self.assertEqual(apply(rows, self.aurix, self.base, self.up), [])
+        self.assertEqual((self.aurix / "packages/x/build.sh").read_text(encoding="utf-8"), old)
 
     def test_missing_and_unparseable(self):
         self.assertEqual(check("nada", self.aurix, self.base, self.up).status, "falta")
