@@ -44,7 +44,7 @@ jobs:
           python-version: "3.12"
 
       - name: SCons
-        run: python -m pip install scons==4.10.1
+        run: python -m pip install scons==4.10.1 zstandard
 
       - name: Compilar las tres arquitecturas (template_debug, con --path)
         run: |
