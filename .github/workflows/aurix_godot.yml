@@ -1,0 +1,79 @@
+# Biblioteca de Godot para Android que usa Aurix para ejecutar juegos dentro de la app (docs/GODOT.md en aurix-code).
+# Es el código oficial de Godot sin cambios; solo cambia una opción de compilación: disable_path_overrides=no.
+# Las plantillas oficiales (release y debug) traen esa opción en «yes» y rechazan --path, así que no pueden abrir un
+# proyecto desde una carpeta del teléfono. No publica nada ni usa secretos: deja el .aar como artefacto con su SHA-256.
+name: Aurix Godot
+
+on:
+  push:
+    branches: [aurix-godot]
+    paths: [.github/workflows/aurix_godot.yml]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Etiqueta de godotengine/godot"
+        required: true
+        default: "4.8-stable"
+
+permissions: {}
+
+jobs:
+  aar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: read
+    env:
+      GODOT_REF: ${{ github.event.inputs.version || '4.8-stable' }}
+    steps:
+      - name: Código de Godot
+        uses: actions/checkout@v5
+        with:
+          repository: godotengine/godot
+          ref: ${{ env.GODOT_REF }}
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: SCons
+        run: python -m pip install scons==4.10.1
+
+      - name: Compilar las tres arquitecturas (template_debug, con --path)
+        run: |
+          set -e
+          for arch in arm64 arm32 x86_64; do
+            echo "::group::$arch"
+            scons platform=android target=template_debug arch=$arch \
+              disable_path_overrides=no module_text_server_fb_enabled=yes swappy=no accesskit=no \
+              -j"$(nproc)"
+            echo "::endgroup::"
+          done
+
+      - name: Generar el .aar
+        run: |
+          cd platform/android/java
+          ./gradlew generateGodotTemplates
+          cd ../../..
+          ls -l bin/
+          f=bin/godot-lib.template_debug.aar
+          test -s "$f"
+          unzip -l "$f" | grep -E "jni/.*\.so"
+          sha256sum "$f" | tee bin/godot-lib.template_debug.aar.sha256
+          echo "Godot $GODOT_REF, disable_path_overrides=no" > bin/LEEME.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godot-lib-aurix-${{ env.GODOT_REF }}
+          path: |
+            bin/godot-lib.template_debug.aar
+            bin/godot-lib.template_debug.aar.sha256
+            bin/LEEME.txt
+          retention-days: 30
