@@ -1,6 +1,8 @@
 #!/bin/sh
 
-$PKG_CONFIG --libs \
+# Aurix: el abseil publicado se compiló con libandroid-execinfo a la vista y absl_stacktrace.pc menciona libexecinfo.so,
+# aunque ninguna biblioteca lo usa. Sin quitarlo, enlazar falla donde ese paquete no está instalado.
+libs=$($PKG_CONFIG --libs \
 	absl_check \
 	absl_log \
 	absl_algorithm \
@@ -34,4 +36,5 @@ $PKG_CONFIG --libs \
 	absl_time \
 	absl_type_traits \
 	absl_utility \
-	absl_variant
+	absl_variant) || exit 1
+echo "$libs" | sed "s|[^ ]*/libexecinfo\.so||g"
