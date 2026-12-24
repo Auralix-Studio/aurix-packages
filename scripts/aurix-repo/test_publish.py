@@ -144,6 +144,13 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(summary['uploaded'], [])
         self.assertEqual(self.store.get('pool/main/vim/vim_9.1_aarch64.deb'), first.read_bytes())
 
+    def test_two_versions_in_one_batch_do_not_leave_a_file_that_was_never_uploaded(self):
+        old, new = make_deb(self.debs, 'jq', '1.7'), make_deb(self.debs, 'jq', '1.8')
+        self.run_publish([old, new], now=0)
+        self.assertEqual(list(self.state()['files']), ['pool/main/jq/jq_1.8_aarch64.deb'])
+        for key in self.state()['files']:
+            self.assertIsNotNone(self.store.get(key), key)
+
     def test_unrelated_packages_stay_when_publishing_only_some(self):
         self.run_publish([make_deb(self.debs, 'htop', '1'), make_deb(self.debs, 'jq', '1')], now=0)
         self.run_publish([make_deb(self.debs, 'jq', '2')], now=100 * DAY)
