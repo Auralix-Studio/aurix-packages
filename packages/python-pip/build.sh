@@ -2,13 +2,13 @@ TERMUX_PKG_HOMEPAGE=https://pip.pypa.io/
 TERMUX_PKG_DESCRIPTION="The PyPA recommended tool for installing Python packages"
 TERMUX_PKG_LICENSE="MIT"
 TERMUX_PKG_MAINTAINER="@termux"
-TERMUX_PKG_VERSION="26.2.2"
-TERMUX_PKG_SRCURL=https://github.com/pypa/pip/archive/refs/tags/$TERMUX_PKG_VERSION.tar.gz
-TERMUX_PKG_SHA256=b505949bb27827b32f54c9f1f5ca660a6fae3fde61cbe0a971975a3ed34a7ee1
+TERMUX_PKG_VERSION="26.3.1"
+TERMUX_PKG_SRCURL="https://github.com/pypa/pip/archive/refs/tags/$TERMUX_PKG_VERSION.tar.gz"
+TERMUX_PKG_SHA256=473560fcf21033b6f9f5cf30429c1a3f9da3839bcc85bb3b7c2e15c819ea03fe
 TERMUX_PKG_AUTO_UPDATE=true
 TERMUX_PKG_UPDATE_TAG_TYPE="newest-tag"
-TERMUX_PKG_UPDATE_VERSION_REGEXP='\d+(?:\.\d+){1,2}(?!b)' # matches '25.3', '25.3.1' but not '26.0b1'
-TERMUX_PKG_DEPENDS="python (>= 3.11.1-1)"
+TERMUX_PKG_UPDATE_VERSION_REGEXP='^\d+(\.\d+){1,2}$' # matches '25.3', '25.3.1' but not '26.0b1'
+TERMUX_PKG_DEPENDS="ca-certificates, python (>= 3.11.1-1)"
 TERMUX_PKG_RECOMMENDS="clang, make, pkg-config"
 TERMUX_PKG_BREAKS="python (<< 3.11.1-1)"
 TERMUX_PKG_PLATFORM_INDEPENDENT=true
@@ -29,8 +29,15 @@ termux_step_post_make_install() {
 	install -vDm 644 docs/build/man/*.1 -t "$TERMUX_PREFIX/share/man/man1/"
 	install -vDm 644 {NEWS,README}.rst -t "$TERMUX_PREFIX/share/doc/python-pip/"
 
-	"$TERMUX_PREFIX"/bin/pip completion --bash | install -vDm 644 /dev/stdin "$TERMUX_PREFIX"/share/bash-completion/completions/pip
-	"$TERMUX_PREFIX"/bin/pip completion --fish | install -vDm 644 /dev/stdin "$TERMUX_PREFIX"/share/fish/vendor_completions.d/pip.fish
+	local pip_cmd=(python -c "import sys; sys.path.insert(0, '$TERMUX_PYTHON_HOME/site-packages'); sys.argv[0] = 'pip'; from pip._internal.cli.main import main; sys.exit(main(sys.argv[1:]))")
+	"${pip_cmd[@]}" completion --bash | install -vDm 644 /dev/stdin "$TERMUX_PREFIX"/share/bash-completion/completions/pip
+	"${pip_cmd[@]}" completion --fish | install -vDm 644 /dev/stdin "$TERMUX_PREFIX"/share/fish/vendor_completions.d/pip.fish
+
+	# replace certifi's CA certificates with our copy
+	local pip_certifi_ca_path="${TERMUX_PREFIX}/lib/python${TERMUX_PYTHON_VERSION}/site-packages/pip/_vendor/certifi/cacert.pem"
+	local ca_certificates_ca_path="${TERMUX_PREFIX}/etc/tls/cert.pem"
+	rm "$pip_certifi_ca_path"
+	ln -s "$ca_certificates_ca_path" "$pip_certifi_ca_path"
 }
 
 termux_step_create_debscripts() {
