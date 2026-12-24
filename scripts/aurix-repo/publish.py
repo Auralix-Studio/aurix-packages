@@ -169,8 +169,12 @@ def merge(state: dict, incoming: list[tuple[Path, dict]], now: float) -> tuple[d
             renamed = order == 0 and current_key != pool_key(files[current_key]['fields'])
             if order < 0 or (order == 0 and not renamed):
                 continue  # igual (aunque se haya recompilado) o más vieja: se queda lo publicado
-            files[current_key]['retired_at'] = now
-            uploads.pop(current_key, None)
+            if uploads.pop(current_key, None) is not None:
+                # Venían dos versiones en la misma tanda: la vieja no llegó a subirse, así que no puede constar como
+                # publicada (si volviera más tarde, el índice apuntaría a un archivo que no existe).
+                del files[current_key]
+            else:
+                files[current_key]['retired_at'] = now
         key = pool_key(fields)
         if key in files:
             files[key]['retired_at'] = None  # volvió una versión que aún no se había borrado: se reutiliza el archivo
