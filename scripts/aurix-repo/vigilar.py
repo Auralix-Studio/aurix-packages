@@ -145,9 +145,16 @@ def package_dir(repo: Path, name: str) -> Path | None:
 def folder_fingerprint(d: Path) -> dict[str, bytes]:
     """Contenido de la carpeta del paquete, sin depender de los finales de línea (Windows los cambia al clonar)."""
     out: dict[str, bytes] = {}
-    for base, _, files in os.walk(d):
-        for f in files:
+    for base, dirs, files in os.walk(d):
+        for f in files + dirs:
             p = Path(base) / f
+            if p.is_symlink():
+                # Se compara a dónde apunta, sin abrirlo: en el clon parcial del flujo el destino (la carpeta de otro
+                # paquete) puede no estar. Es también lo que guarda git en Windows, donde el enlace es un archivo.
+                out[p.relative_to(d).as_posix()] = os.fsencode(os.readlink(p).replace(os.sep, "/"))
+                continue
+            if f in dirs:
+                continue
             out[p.relative_to(d).as_posix()] = p.read_bytes().replace(b"\r\n", b"\n")
     return out
 
@@ -260,7 +267,7 @@ def apply(rows: list[Row], aurix_root: Path, base_root: Path, upstream_root: Pat
         if mine is None or origin is None:
             continue
         shutil.rmtree(mine)
-        shutil.copytree(origin, mine)
+        shutil.copytree(origin, mine, symlinks=True)
         done.append(r.name)
     return done
 

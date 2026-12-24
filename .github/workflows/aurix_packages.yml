@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       groups:
-        description: "Grupos a compilar, separados por espacios (ndk base editor fastfetch dev llvm rust lenguajes jdk extras lsp)"
+        description: "Grupos a compilar, separados por espacios (ndk base editor fastfetch dev llvm rust lenguajes jdk extras lsp android dart)"
         required: true
-        default: "ndk base editor fastfetch dev llvm rust lenguajes jdk extras lsp"
+        default: "ndk base editor fastfetch dev llvm rust lenguajes jdk extras lsp android dart"
       packages:
         description: "Solo estos paquetes (separados por espacios), p. ej. los que señala «Aurix vigilar». Si se rellena, se ignoran los grupos"
         required: false
@@ -49,7 +49,9 @@ jobs:
             "lenguajes": "golang php ruby",
             "jdk": "openjdk-21",
             "extras": "npm yarn pnpm python-pip composer lua54",
-            "lsp": "rust-analyzer gopls lua-language-server"
+            "lsp": "rust-analyzer gopls lua-language-server",
+            "android": "kotlin gradle ecj aapt apksigner d8 android-tools",
+            "dart": "dart"
           }'
           # Una lista suelta de paquetes (p. ej. al actualizar unos pocos) va en un único grupo «manual».
           if [ -n "$(echo "$ONLY" | tr -d ' ')" ]; then

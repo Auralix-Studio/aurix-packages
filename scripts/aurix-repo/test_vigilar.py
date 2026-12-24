@@ -1,4 +1,5 @@
 """Pruebas del vigilante (sin red):  python -m unittest discover -s scripts/aurix-repo -p "test_*.py" """
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -114,6 +115,20 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(apply(rows, self.aurix, self.base, self.up), [])
         self.assertEqual((self.aurix / "packages/x/build.sh").read_text(encoding="utf-8"), old)
 
+    def test_links_to_folders_that_are_not_there_are_compared_without_opening_them(self):
+        # procps/hsearch apunta a otro paquete que el clon parcial del flujo no trae: antes se detenía todo.
+        for root in (self.aurix, self.base, self.up):
+            pkg(root, "procps", "TERMUX_PKG_VERSION=%s\n" % (2 if root is self.up else 1))
+            try:
+                os.symlink("../otro/hsearch", root / "packages/procps/hsearch")
+            except OSError:
+                self.skipTest("este sistema no deja crear enlaces simbólicos")
+        r = check("procps", self.aurix, self.base, self.up)
+        self.assertFalse(r.own_changes)
+        self.assertTrue(r.auto)
+        self.assertEqual(apply([r], self.aurix, self.base, self.up), ["procps"])
+        self.assertTrue((self.aurix / "packages/procps/hsearch").is_symlink())
+
     def test_missing_and_unparseable(self):
         self.assertEqual(check("nada", self.aurix, self.base, self.up).status, "falta")
         pkg(self.aurix, "raro", 'TERMUX_PKG_VERSION="${X}"\n')
@@ -138,7 +153,7 @@ class CheckTests(unittest.TestCase):
 class ListTests(unittest.TestCase):
     def test_reads_catalog_bootstrap_and_security_from_this_repo(self):
         names = watched_packages()
-        for expected in ("vim", "nodejs-lts", "coreutils", "termux-exec", "openssl", "rust-analyzer"):
+        for expected in ("vim", "nodejs-lts", "coreutils", "termux-exec", "openssl", "rust-analyzer", "kotlin", "gradle", "dart"):
             self.assertIn(expected, names)
         self.assertEqual(len(names), len(set(names)))
 
