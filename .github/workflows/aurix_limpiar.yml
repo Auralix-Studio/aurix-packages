@@ -1,0 +1,62 @@
+# Borra cada semana de https://dl.aurx.pro/aurix/apt las versiones que ya tienen otra más nueva publicada, pasado el
+# margen. Sin esto solo se borraban al publicar otra tanda y se acumulaban. No publica, no firma y no toca el índice.
+# Solo mira lo que apunta aurix/apt/state.json: nunca lista ni toca el resto del bucket, que comparten otras apps.
+name: Aurix limpiar
+
+on:
+  schedule:
+    - cron: "47 7 * * 3"
+  workflow_dispatch:
+    inputs:
+      grace_days:
+        description: "Días que se conserva una versión retirada antes de borrarla"
+        required: true
+        default: "7"
+      only_check:
+        description: "Solo decir qué se borraría"
+        type: boolean
+        default: true
+
+permissions: {}
+
+# El mismo grupo que «Aurix publicar»: los dos escriben state.json y no pueden ir a la vez.
+concurrency:
+  group: aurix-publish
+  cancel-in-progress: false
+
+jobs:
+  clean:
+    if: github.repository == 'Auralix-Studio/aurix-packages' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: repositorio
+    permissions:
+      contents: read
+    env:
+      R2_ENDPOINT: ${{ vars.R2_ENDPOINT || 'https://e607800cfece0c2b43e67f528937ff7d.r2.cloudflarestorage.com' }}
+      AWS_DEFAULT_REGION: auto
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Pruebas del publicador
+        run: python3 -m unittest discover -s scripts/aurix-repo -p 'test_*.py'
+      - name: Borrar las versiones viejas
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          GRACE: ${{ github.event.inputs.grace_days || '7' }}
+          ONLY_CHECK: ${{ github.event.inputs.only_check }}
+        run: |
+          test -n "$AWS_ACCESS_KEY_ID" && test -n "$AWS_SECRET_ACCESS_KEY" \
+            || { echo "::error::Faltan los secretos R2_ACCESS_KEY_ID y R2_SECRET_ACCESS_KEY"; exit 1; }
+          set -o pipefail # sin esto, «tee» taparía un fallo del borrado
+          extra=()
+          if [ "$ONLY_CHECK" = "true" ]; then extra=(--dry-run); fi
+          python3 scripts/aurix-repo/publish.py --clean --grace-days "$GRACE" "${extra[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Comprobar que lo publicado sigue entero
+        run: |
+          for arch in aarch64 arm x86_64; do
+            bash scripts/aurix-repo/comprobar-apt.sh https://dl.aurx.pro/aurix/apt \
+              packages/termux-keyring/aurix-packages.gpg "$arch" python nodejs-lts clang
+          done

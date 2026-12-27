@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from ensayo_servidor import serve
-from publish import DAY, LocalStore, clean_control, compare_versions, pool_key, publish, read_deb
+from publish import DAY, LocalStore, clean, clean_control, compare_versions, pool_key, publish, read_deb
 
 
 def make_deb(folder: Path, name: str, version: str, arch: str = 'aarch64', extra: str = '', payload: bytes = b'') -> Path:
@@ -150,6 +150,47 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(list(self.state()['files']), ['pool/main/jq/jq_1.8_aarch64.deb'])
         for key in self.state()['files']:
             self.assertIsNotNone(self.store.get(key), key)
+
+    def test_clean_deletes_only_what_expired_and_leaves_the_index_alone(self):
+        self.run_publish([make_deb(self.debs, 'vim', '9.1'), make_deb(self.debs, 'jq', '1')], now=0)
+        self.run_publish([make_deb(self.debs, 'vim', '9.2')], now=1 * DAY)
+        self.run_publish([make_deb(self.debs, 'jq', '2')], now=6 * DAY)
+        release = self.store.get('dists/stable/InRelease')
+        self.assertEqual(clean(self.store, 7, now=7 * DAY)['deleted'], [])  # todavía en margen: no cambia nada
+
+        summary = clean(self.store, 7, now=8 * DAY)
+
+        self.assertEqual([k for k in summary['deleted'] if k.endswith('.deb')], ['pool/main/vim/vim_9.1_aarch64.deb'])
+        self.assertIsNone(self.store.get('pool/main/vim/vim_9.1_aarch64.deb'))
+        for kept in ('vim/vim_9.2', 'jq/jq_1', 'jq/jq_2'):
+            self.assertIsNotNone(self.store.get(f'pool/main/{kept}_aarch64.deb'), kept)
+        self.assertEqual(self.store.get('dists/stable/InRelease'), release)
+        self.assertNotIn('pool/main/vim/vim_9.1_aarch64.deb', self.state()['files'])
+        self.assertEqual(summary['retired'], 1)
+
+    def test_clean_interrupted_halfway_keeps_the_pending_ones_for_next_time(self):
+        self.run_publish([make_deb(self.debs, name, '1') for name in ('jq', 'vim')], now=0)
+        self.run_publish([make_deb(self.debs, name, '2') for name in ('jq', 'vim')], now=0)
+        delete = self.store.delete
+
+        def fail_on_vim(key):
+            if '/vim/' in key:
+                raise RuntimeError('red caída')
+            delete(key)
+        self.store.delete = fail_on_vim
+        with self.assertRaises(RuntimeError):
+            clean(self.store, 0, now=DAY)
+        self.assertNotIn('pool/main/jq/jq_1_aarch64.deb', self.state()['files'])
+        self.assertIn('pool/main/vim/vim_1_aarch64.deb', self.state()['files'])
+
+        self.store.delete = delete
+        clean(self.store, 0, now=DAY)
+        self.assertIsNone(self.store.get('pool/main/vim/vim_1_aarch64.deb'))
+        self.assertIsNotNone(self.store.get('pool/main/vim/vim_2_aarch64.deb'))
+
+    def test_clean_without_published_state_stops_instead_of_guessing(self):
+        with self.assertRaises(RuntimeError):
+            clean(self.store, 0, now=0)
 
     def test_unrelated_packages_stay_when_publishing_only_some(self):
         self.run_publish([make_deb(self.debs, 'htop', '1'), make_deb(self.debs, 'jq', '1')], now=0)

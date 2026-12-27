@@ -1,6 +1,7 @@
 # Publica en https://dl.aurx.pro/aurix/apt los .deb de una ejecución de «Aurix paquetes».
-# Es el ÚNICO flujo con secretos y no compila nada. Antes de tocar R2 ensaya la publicación en una carpeta y la
-# comprueba con un apt real. Las versiones viejas se borran solas pasado el margen (ver scripts/aurix-repo/publish.py).
+# No compila nada; los secretos solo los usan este flujo, «Aurix limpiar» y «Aurix APK». Antes de tocar R2 ensaya la
+# publicación en una carpeta y la comprueba con un apt real. Las versiones viejas las borra pasado el margen este
+# flujo o «Aurix limpiar», cada semana (ver scripts/aurix-repo/publish.py).
 name: Aurix publicar
 
 on:

@@ -5,7 +5,8 @@ Reglas:
 - En el índice solo está la versión más nueva de cada paquete y arquitectura. Nunca se baja de versión.
 - Un .deb ya publicado no se reemplaza por otra compilación de la MISMA versión (apt vería un hash distinto).
 - Autoborrado: lo que sale del índice se «retira» y se borra pasados GRACE días. Ese margen evita que quien tenga un
-  índice viejo (sin haber hecho «pkg update») reciba un error al descargar.
+  índice viejo (sin haber hecho «pkg update») reciba un error al descargar. Lo borran la siguiente publicación y, cada
+  semana, el flujo «Aurix limpiar» (--clean), que no toca el índice ni la firma.
 - Tope de espacio: si el repositorio fuera a superar --max-bytes no se sube nada (el bucket lo comparten otras apps).
 - Orden de subida: primero los .deb y los índices por hash, al final InRelease; así el repositorio nunca queda a medias.
 
@@ -363,9 +364,36 @@ def publish(store, debs: list[Path], sign, grace_days: float, max_bytes: int, no
     return summary
 
 
+def clean(store, grace_days: float, now: float | None = None, dry_run: bool = False) -> dict:
+    """Borra lo retirado hace más de [grace_days] sin publicar nada: el índice y la firma no cambian."""
+    now = time.time() if now is None else now
+    raw = store.get('state.json')
+    if not raw:
+        raise RuntimeError('No hay state.json publicado: no se sabe qué es viejo, así que no se borra nada.')
+    state = json.loads(raw)
+    dead = [(group, key) for group in ('files', 'indexes') for key in expired(state[group], now, grace_days)]
+    deleted: list[str] = []
+    try:
+        for _, key in [] if dry_run else dead:
+            store.delete(key)
+            deleted.append(key)
+    finally:
+        # Aunque se corte a medias, el estado cuenta justo lo que se borró; lo demás queda para la próxima vez.
+        gone = set(deleted)
+        state = {**state, **{group: {k: v for k, v in state[group].items() if k not in gone} for group in ('files', 'indexes')}}
+        if gone:
+            store.put('state.json', json.dumps(state, sort_keys=True).encode('utf-8'), NO_CACHE)
+    return {
+        'deleted': [key for _, key in dead] if dry_run else deleted,
+        'active': sum(1 for v in state['files'].values() if v['retired_at'] is None),
+        'retired': sum(1 for v in state['files'].values() if v['retired_at'] is not None), 'bytes': total_bytes(state),
+    }
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('debs', type=Path, help='carpeta con los .deb nuevos (se busca en subcarpetas)')
+    parser.add_argument('debs', type=Path, nargs='?', help='carpeta con los .deb nuevos (se busca en subcarpetas)')
+    parser.add_argument('--clean', action='store_true', help='no publica: solo borra lo retirado hace más de --grace-days')
     parser.add_argument('--bucket', default='aurx-dl')
     parser.add_argument('--prefix', default='aurix/apt')
     parser.add_argument('--endpoint', default=os.environ.get('R2_ENDPOINT', ''))
@@ -376,21 +404,37 @@ def main(argv=None) -> int:
     parser.add_argument('--local', type=Path, help='ensayo: publica en una carpeta en vez de en R2')
     parser.add_argument('--save-inrelease', type=Path, help='copia aquí el InRelease subido, para esperar a verlo publicado')
     args = parser.parse_args(argv)
-    if not (args.endpoint or args.local) or (not args.sign_key and not args.dry_run):
-        parser.error('faltan --endpoint (R2_ENDPOINT) o --local, o --sign-key (APT_KEY_ID)')
+    if not (args.endpoint or args.local):
+        parser.error('falta --endpoint (R2_ENDPOINT) o --local')
+    store = LocalStore(args.local) if args.local else R2Store(args.endpoint, args.bucket, args.prefix)
+    if args.clean:
+        if args.debs:
+            parser.error('--clean no admite una carpeta de .deb')
+        summary = clean(store, args.grace_days, dry_run=args.dry_run)
+        for key in summary['deleted']:
+            print(f'  {key}')
+        report({'uploaded': [], **summary}, args.dry_run)
+        return 0
+    if not args.debs:
+        parser.error('falta la carpeta con los .deb')
+    if not args.sign_key and not args.dry_run:
+        parser.error('falta --sign-key (APT_KEY_ID)')
     debs = [p for p in args.debs.rglob('*.deb') if '-static_' not in p.name]
     if not debs:
         parser.error(f'no hay .deb en {args.debs}')
-    store = LocalStore(args.local) if args.local else R2Store(args.endpoint, args.bucket, args.prefix)
     summary = publish(store, debs,
                       lambda release: gpg_sign(release, args.sign_key), args.grace_days, int(args.max_gb * 1e9),
                       dry_run=args.dry_run)
     if args.save_inrelease and 'inrelease' in summary:
         args.save_inrelease.write_bytes(summary['inrelease'])
+    report(summary, args.dry_run)
+    return 0
+
+
+def report(summary: dict, dry_run: bool) -> None:
     print(f'Subidos: {len(summary["uploaded"])} · borrados: {len(summary["deleted"])} · activos: {summary["active"]} · '
           f'en margen antes de borrarse: {summary["retired"]} · tamaño: {summary["bytes"] / 1e9:.2f} GB'
-          + (' (simulacro: no se cambió nada)' if args.dry_run else ''))
-    return 0
+          + (' (simulacro: no se cambió nada)' if dry_run else ''))
 
 
 if __name__ == '__main__':
