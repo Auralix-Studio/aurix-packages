@@ -371,7 +371,7 @@ fi
 #
 # Default value: `Termux`
 ##
-TERMUX__NAME="Aurix"
+TERMUX__NAME="Kompila"
 
 ##
 # The lower case value for `TERMUX__NAME`.
@@ -464,7 +464,7 @@ TERMUX__REPOS_HOST_ORG_URL="https://github.com/$TERMUX__REPOS_HOST_ORG_NAME"
 #
 # Default value: `com.termux`
 ##
-TERMUX_APP__PACKAGE_NAME="pro.auralix.aurix"
+TERMUX_APP__PACKAGE_NAME="dev.auralix.kompila"
 TERMUX_APP_PACKAGE="$TERMUX_APP__PACKAGE_NAME" # Deprecated alternative variable for `TERMUX_APP__PACKAGE_NAME`
 
 __termux_build_props__add_variables_validator_actions "TERMUX_APP__PACKAGE_NAME" "app_package_name"
@@ -1848,7 +1848,7 @@ TERMUX_APP__REPO_URL="$TERMUX__REPOS_HOST_ORG_URL/$TERMUX_APP__REPO_NAME"
 #
 # Default value: `com.termux`
 ##
-TERMUX_APP__NAMESPACE="pro.auralix.aurix"
+TERMUX_APP__NAMESPACE="pro.auralix.aurix" # las clases de la app conservan este paquete; el applicationId es TERMUX_APP__PACKAGE_NAME
 
 __termux_build_props__add_variables_validator_actions "TERMUX_APP__NAMESPACE" "app_package_name"
 
@@ -2180,13 +2180,13 @@ TERMUX_AM_APP__AM_CLASS__CLASS_NAME="$TERMUX_AM_APP__NAMESPACE.Am"
 # and are compiled locally.
 # FIXME: Checking for all variables will be added later in repo
 # changes pull, currently only `TERMUX_REPO_APP__PACKAGE_NAME` is checked.
-TERMUX_REPO_APP__PACKAGE_NAME="pro.auralix.aurix" # el de repo.json: con otro, «-i» y «-I» se ignoran sin fallar
-TERMUX_REPO_APP__DATA_DIR="/data/data/pro.auralix.aurix"
-TERMUX_REPO__CORE_DIR="/data/data/pro.auralix.aurix/termux/core"
-TERMUX_REPO__APPS_DIR="/data/data/pro.auralix.aurix/termux/app"
-TERMUX_REPO__ROOTFS="/data/data/pro.auralix.aurix/files"
-TERMUX_REPO__HOME="/data/data/pro.auralix.aurix/files/home"
-TERMUX_REPO__PREFIX="/data/data/pro.auralix.aurix/files/usr"
+TERMUX_REPO_APP__PACKAGE_NAME="dev.auralix.kompila" # el de repo.json: con otro, «-i» y «-I» se ignoran sin fallar
+TERMUX_REPO_APP__DATA_DIR="/data/data/dev.auralix.kompila"
+TERMUX_REPO__CORE_DIR="/data/data/dev.auralix.kompila/termux/core"
+TERMUX_REPO__APPS_DIR="/data/data/dev.auralix.kompila/termux/app"
+TERMUX_REPO__ROOTFS="/data/data/dev.auralix.kompila/files"
+TERMUX_REPO__HOME="/data/data/dev.auralix.kompila/files/home"
+TERMUX_REPO__PREFIX="/data/data/dev.auralix.kompila/files/usr"
 
 
 

@@ -1,5 +1,5 @@
 TERMUX_PKG_HOMEPAGE=https://github.com/termux
-TERMUX_PKG_DESCRIPTION="GPG public key of the Aurix package repository"
+TERMUX_PKG_DESCRIPTION="GPG public key of the Kompila package repository"
 TERMUX_PKG_LICENSE="Apache-2.0"
 TERMUX_PKG_MAINTAINER="@termux"
 TERMUX_PKG_VERSION=3.15

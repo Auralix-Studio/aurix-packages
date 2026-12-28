@@ -77,11 +77,11 @@ termux_step_pre_configure() {
 
 termux_step_post_make_install() {
 	mkdir -p "$TERMUX_PREFIX"/etc/apt/sources.list.d
-	# Aurix: repositorio propio. Los paquetes de Termux llevan grabadas las rutas de com.termux y aquí no instalan.
+	# Kompila: repositorio propio. Los paquetes de Termux llevan grabadas las rutas de com.termux y aquí no instalan.
 	{
-		echo "# Repositorio de paquetes de Aurix"
+		echo "# Repositorio de paquetes de Kompila"
 		echo "Types: deb"
-		echo "URIs: https://dl.aurx.pro/aurix/apt"
+		echo "URIs: https://dl.aurx.pro/kompila/apt"
 		echo "Suites: stable"
 		echo "Components: main"
 		echo "Signed-By: $TERMUX_PREFIX/etc/apt/trusted.gpg.d/aurix-packages.gpg"

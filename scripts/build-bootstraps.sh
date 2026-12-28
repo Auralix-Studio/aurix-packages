@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copiado sin cambios de termux/termux-packages (scripts/build-bootstraps.sh, Apache-2.0).
 # La bifurcación de Termux para Google Play no lo incluye; Aurix lo necesita porque compila
-# el sistema base desde las fuentes con su propio nombre de app (pro.auralix.aurix).
+# el sistema base desde las fuentes con su propio nombre de app (dev.auralix.kompila).
 # shellcheck disable=SC2039,SC2059
 
 # Title:         build-bootstrap.sh

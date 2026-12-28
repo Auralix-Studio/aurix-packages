@@ -1,6 +1,6 @@
-# Borra cada semana de https://dl.aurx.pro/aurix/apt las versiones que ya tienen otra más nueva publicada, pasado el
+# Borra cada semana de https://dl.aurx.pro/kompila/apt las versiones que ya tienen otra más nueva publicada, pasado el
 # margen. Sin esto solo se borraban al publicar otra tanda y se acumulaban. No publica, no firma y no toca el índice.
-# Solo mira lo que apunta aurix/apt/state.json: nunca lista ni toca el resto del bucket, que comparten otras apps.
+# Solo mira lo que apunta kompila/apt/state.json: nunca lista ni toca el resto del bucket, que comparten otras apps.
 name: Aurix limpiar
 
 on:
@@ -57,6 +57,6 @@ jobs:
       - name: Comprobar que lo publicado sigue entero
         run: |
           for arch in aarch64 arm x86_64; do
-            bash scripts/aurix-repo/comprobar-apt.sh https://dl.aurx.pro/aurix/apt \
+            bash scripts/aurix-repo/comprobar-apt.sh https://dl.aurx.pro/kompila/apt \
               packages/termux-keyring/aurix-packages.gpg "$arch" python nodejs-lts clang
           done

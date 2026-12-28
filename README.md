@@ -1,17 +1,18 @@
 # aurix-packages
 
-Paquetes de la **terminal nativa de [Aurix](https://github.com/Auralix-Studio)** (`pro.auralix.aurix`), el editor de
+Paquetes de la **terminal nativa de [Kompila](https://github.com/Auralix-Studio)** (`dev.auralix.kompila`, antes Aurix), el editor de
 código para Android de Auralix Studio.
 
 Es una bifurcación de [termux-play-store/termux-packages](https://github.com/termux-play-store/termux-packages)
 (los paquetes de Termux para Google Play, a su vez derivados de [termux/termux-packages](https://github.com/termux/termux-packages)).
-Los paquetes se compilan **desde las fuentes** con el nombre de app `pro.auralix.aurix`: los de Termux no sirven en
+Los paquetes se compilan **desde las fuentes** con el nombre de app `dev.auralix.kompila`: los de Termux no sirven en
 otra app porque llevan su ruta (`/data/data/com.termux/...`) grabada dentro.
 
 ## Qué cambia respecto a Termux
 
-- `scripts/properties.sh`: `TERMUX_APP__PACKAGE_NAME` y `TERMUX_APP__NAMESPACE` = `pro.auralix.aurix`, nombre «Aurix».
-- `repo.json`: el repositorio de paquetes de Aurix (aún no publicado).
+- `scripts/properties.sh`: `TERMUX_APP__PACKAGE_NAME` = `dev.auralix.kompila`, nombre «Kompila». La etiqueta `ultima-pro.auralix.aurix`
+  guarda el estado con el identificador anterior.
+- `repo.json`: el repositorio de paquetes de Kompila (`dl.aurx.pro/kompila/apt`).
 - `scripts/build-bootstraps.sh`: copiado sin cambios de termux/termux-packages (Apache-2.0).
 - `.github/workflows/aurix_bootstrap.yml`: compila el sistema base para aarch64, arm y x86_64 y lo publica como
   release con sus SHA-256. La app lo incluye dentro del APK.

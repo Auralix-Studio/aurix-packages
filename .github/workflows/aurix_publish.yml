@@ -1,4 +1,4 @@
-# Publica en https://dl.aurx.pro/aurix/apt los .deb de una ejecución de «Aurix paquetes».
+# Publica en https://dl.aurx.pro/kompila/apt los .deb de una ejecución de «Aurix paquetes».
 # No compila nada; los secretos solo los usan este flujo, «Aurix limpiar» y «Aurix APK». Antes de tocar R2 ensaya la
 # publicación en una carpeta y la comprueba con un apt real. Las versiones viejas las borra pasado el margen este
 # flujo o «Aurix limpiar», cada semana (ver scripts/aurix-repo/publish.py).
@@ -79,14 +79,14 @@ jobs:
           # Con una consulta distinta cada vez: Cloudflare guarda el estado unos minutos y, tras otra publicación
           # reciente, el ensayo partiría de lo de antes.
           code=$(curl -sS -o "$RUNNER_TEMP/ensayo/state.json" -w '%{http_code}' \
-            "https://dl.aurx.pro/aurix/apt/state.json?ensayo=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT")
+            "https://dl.aurx.pro/kompila/apt/state.json?ensayo=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT")
           case "$code" in
             200) ;;
             404) rm "$RUNNER_TEMP/ensayo/state.json" ;; # todavía no hay nada publicado
             *) echo "::error::No se pudo leer el estado publicado (HTTP $code)"; exit 1 ;;
           esac
           python3 scripts/aurix-repo/publish.py debs --local "$RUNNER_TEMP/ensayo" --max-gb "${{ github.event.inputs.max_gb }}"
-          python3 scripts/aurix-repo/ensayo_servidor.py "$RUNNER_TEMP/ensayo" https://dl.aurx.pro/aurix/apt 8765 &
+          python3 scripts/aurix-repo/ensayo_servidor.py "$RUNNER_TEMP/ensayo" https://dl.aurx.pro/kompila/apt 8765 &
           sleep 2
           for arch in aarch64 arm x86_64; do
             bash scripts/aurix-repo/comprobar-apt.sh http://127.0.0.1:8765 "$RUNNER_TEMP/aurix-packages.gpg" "$arch" $REQUIRED
@@ -113,12 +113,12 @@ jobs:
           # Cloudflare guarda el InRelease unos 5 minutos aunque pedimos «no-cache»: hasta que no sirva el que se acaba
           # de subir, la comprobación estaría mirando el anterior.
           for attempt in $(seq 1 24); do
-            if curl -fsS https://dl.aurx.pro/aurix/apt/dists/stable/InRelease -o "$RUNNER_TEMP/InRelease.publico" \
+            if curl -fsS https://dl.aurx.pro/kompila/apt/dists/stable/InRelease -o "$RUNNER_TEMP/InRelease.publico" \
                && cmp -s "$RUNNER_TEMP/InRelease.publico" "$RUNNER_TEMP/InRelease.subido"; then break; fi
             sleep 30
           done
           cmp "$RUNNER_TEMP/InRelease.publico" "$RUNNER_TEMP/InRelease.subido" \
             || { echo "::error::dl.aurx.pro sigue sirviendo un InRelease anterior"; exit 1; }
           for arch in aarch64 arm x86_64; do
-            bash scripts/aurix-repo/comprobar-apt.sh https://dl.aurx.pro/aurix/apt "$RUNNER_TEMP/aurix-packages.gpg" "$arch" $REQUIRED
+            bash scripts/aurix-repo/comprobar-apt.sh https://dl.aurx.pro/kompila/apt "$RUNNER_TEMP/aurix-packages.gpg" "$arch" $REQUIRED
           done

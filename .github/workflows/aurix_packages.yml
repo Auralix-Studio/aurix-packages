@@ -1,5 +1,5 @@
-# Compila desde las fuentes los paquetes que se instalan con «pkg install» en la terminal de Aurix (rutas de
-# pro.auralix.aurix). NO publica nada y no usa ningún secreto: compilar ejecuta código de terceros. Los .deb quedan
+# Compila desde las fuentes los paquetes que se instalan con «pkg install» en la terminal de Kompila (rutas de
+# dev.auralix.kompila). NO publica nada y no usa ningún secreto: compilar ejecuta código de terceros. Los .deb quedan
 # como artefactos y los publica aparte «Aurix publicar» (aurix_publish.yml).
 name: Aurix paquetes
 

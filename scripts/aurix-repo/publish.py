@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publica el repositorio apt de Aurix en Cloudflare R2 (bucket aurx-dl, bajo aurix/apt/) sin acumular versiones viejas.
+"""Publica el repositorio apt de Kompila en Cloudflare R2 (bucket aurx-dl, bajo kompila/apt/) sin acumular versiones viejas.
 
 Reglas:
 - En el índice solo está la versión más nueva de cada paquete y arquitectura. Nunca se baja de versión.
@@ -10,7 +10,7 @@ Reglas:
 - Tope de espacio: si el repositorio fuera a superar --max-bytes no se sube nada (el bucket lo comparten otras apps).
 - Orden de subida: primero los .deb y los índices por hash, al final InRelease; así el repositorio nunca queda a medias.
 
-Estado: aurix/apt/state.json (qué hay en el bucket y desde cuándo está retirado). No hace falta listar el bucket.
+Estado: kompila/apt/state.json (qué hay en el bucket y desde cuándo está retirado). No hace falta listar el bucket.
 Solo usa la biblioteca estándar; para R2 llama a «aws s3» (compatible) y para firmar a «gpg».
 """
 from __future__ import annotations
@@ -212,9 +212,9 @@ def build_indexes(state: dict, now: float) -> tuple[dict[str, bytes], bytes]:
         indexes[base + '.gz'] = gzip.compress(plain, mtime=0)
         indexes[base + '.xz'] = lzma.compress(plain)
     lines = [
-        'Origin: Aurix', 'Label: Aurix', 'Suite: stable', 'Codename: stable',
+        'Origin: Kompila', 'Label: Kompila', 'Suite: stable', 'Codename: stable',
         f'Date: {formatdate(now, usegmt=True)}', f'Architectures: {" ".join(ARCHITECTURES)}', 'Components: main',
-        'Description: Paquetes de la terminal de Aurix', 'Acquire-By-Hash: yes', 'SHA256:',
+        'Description: Paquetes de la terminal de Kompila', 'Acquire-By-Hash: yes', 'SHA256:',
     ]
     lines += [f' {hashlib.sha256(body).hexdigest()} {len(body)} {name}' for name, body in sorted(indexes.items())]
     return indexes, ('\n'.join(lines) + '\n').encode('utf-8')
@@ -395,7 +395,7 @@ def main(argv=None) -> int:
     parser.add_argument('debs', type=Path, nargs='?', help='carpeta con los .deb nuevos (se busca en subcarpetas)')
     parser.add_argument('--clean', action='store_true', help='no publica: solo borra lo retirado hace más de --grace-days')
     parser.add_argument('--bucket', default='aurx-dl')
-    parser.add_argument('--prefix', default='aurix/apt')
+    parser.add_argument('--prefix', default='kompila/apt')
     parser.add_argument('--endpoint', default=os.environ.get('R2_ENDPOINT', ''))
     parser.add_argument('--sign-key', default=os.environ.get('APT_KEY_ID', ''))
     parser.add_argument('--grace-days', type=float, default=7)

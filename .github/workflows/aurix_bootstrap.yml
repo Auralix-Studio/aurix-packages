@@ -1,5 +1,5 @@
-# Compila desde las fuentes el sistema base (bootstrap) de la terminal nativa de Aurix,
-# con el nombre de app pro.auralix.aurix, y lo publica como «release» con sus SHA-256.
+# Compila desde las fuentes el sistema base (bootstrap) de la terminal nativa de Kompila,
+# con el nombre de app dev.auralix.kompila, y lo publica como «release» con sus SHA-256.
 # La app lo empaqueta dentro del APK (como hace Termux en Google Play).
 name: Aurix bootstrap
 
@@ -110,6 +110,6 @@ jobs:
             where="main avanzó mientras compilaba: la etiqueta NO apunta a ese commit; el código compilado es el de $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
           fi
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" "${target[@]}" \
-            --title "Sistema base de la terminal de Aurix ($tag)" \
-            --notes "Compilado desde las fuentes de este repositorio (commit $GITHUB_SHA) para pro.auralix.aurix. $where Paquetes extra: ${ADD:-ninguno}. Licencias: ver LICENSE.md y la licencia de cada paquete." \
+            --title "Sistema base de la terminal de Kompila ($tag)" \
+            --notes "Compilado desde las fuentes de este repositorio (commit $GITHUB_SHA) para dev.auralix.kompila. $where Paquetes extra: ${ADD:-ninguno}. Licencias: ver LICENSE.md y la licencia de cada paquete." \
             ./bootstrap-*.zip SHA256SUMS

@@ -1,8 +1,8 @@
 {
   "packages": {
-    "name": "aurix-main",
+    "name": "kompila-main",
     "distribution": "stable",
     "component": "main",
-    "url": "https://dl.aurx.pro/aurix/apt"
+    "url": "https://dl.aurx.pro/kompila/apt"
   }
 }
